@@ -275,7 +275,7 @@ do_test(const unsigned int fe_degree,
   inverse_mass.reinit(momentum_op.get_matrix_free(), time_step);
 
   BlockJacobi::PreconditionerMomentum<dim, Number> preconditioner_block_jacobi(
-    momentum_op.get_matrix_free(), 0, 1, 5 * viscosity / h_min);
+    momentum_op, 0, 1, 5 * viscosity / h_min);
 
   MultigridPreconditionerVelocity<dim, Number, Number> preconditioner_velocity(
     momentum_op,
