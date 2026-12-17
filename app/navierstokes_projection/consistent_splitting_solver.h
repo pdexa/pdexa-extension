@@ -686,8 +686,10 @@ private:
 
         if (use_skew_symmetric_convective_formulation)
           {
+            // Skew-symmetric (Oseen) form 1/2 (w grad u, v) - 1/2 (w grad v, u)
+            // with w = 'speed'
             const auto convective_value_flux    = 0.5 * grad_u * speed;
-            const auto convective_gradient_flux = -0.5 * outer_product(speed, u);
+            const auto convective_gradient_flux = -0.5 * outer_product(u, speed);
 
             integrator.submit_value(time_deriv + convective_value_flux, q);
             integrator.submit_gradient(div_penalty +
@@ -811,7 +813,7 @@ private:
         if (use_skew_symmetric_convective_formulation)
           {
             const auto convective_value_flux =
-              speed * (solution_average * normal) +
+              speed_normal * solution_average +
               0.5 * (std::abs(speed_normal) * solution_jump);
 
             integrator_inner.submit_value(continuity_penalty_value + test_by_value +
@@ -984,8 +986,8 @@ private:
               {
                 const auto speed =
                   speeds_faces(integrator_inner.get_cell_or_face_batch_id(), q);
-                const auto convective_flux = speed * (integrator_inner.get_value(q) *
-                                                      integrator_inner.normal_vector(q));
+                const auto convective_flux = (speed * integrator_inner.normal_vector(q)) *
+                                                     integrator_inner.get_value(q);
                 integrator_inner.submit_value(0.5 * convective_flux, q);
               }
             else if (use_divergence_formulation)
@@ -1252,7 +1254,7 @@ private:
                 if (use_skew_symmetric_convective_formulation)
                   {
                     const auto convective_value_flux =
-                      -speed * (g * normal) + std::abs(speed_normal) * g;
+                      -speed_normal * g + std::abs(speed_normal) * g;
                     integrator_inner.submit_value(value_flux - p + 0.5 * convective_flux +
                                                     0.5 * convective_value_flux,
                                                   q);
@@ -1533,7 +1535,7 @@ private:
                   {
                     test_u += make_vectorized_array<Number>(0.5) * (grad_u * speed);
                     test_grad_u -=
-                      make_vectorized_array<Number>(0.5) * outer_product(speed, u);
+                      make_vectorized_array<Number>(0.5) * outer_product(u, speed);
                   }
                 else if (use_divergence_formulation)
                   {
