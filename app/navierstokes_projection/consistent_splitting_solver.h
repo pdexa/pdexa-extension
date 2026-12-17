@@ -2864,6 +2864,24 @@ public:
   {
     this->matrix_free->cell_loop(
       &PenaltyOperator::do_rhs_cell_integral_range, this, dst, speed, true);
+
+    // Counterpart of the continuity penalty on Dirichlet boundaries, which
+    // uses the penalty factors computed in the cell loop above
+    if (dirichletBC_velocity_factory)
+      do_rhs_boundary_integral(dst);
+  }
+
+  void
+  set_DirichletBC_velocity_factory(
+    std::function<std::unique_ptr<Function<dim>>()> &&dirichlet_bc_velocity_in)
+  {
+    dirichletBC_velocity_factory = std::move(dirichlet_bc_velocity_in);
+  }
+
+  void
+  set_time(const double time_in)
+  {
+    time = time_in;
   }
 
 
@@ -2993,6 +3011,35 @@ private:
   }
 
   void
+  do_rhs_boundary_integral(VectorType &dst) const
+  {
+    const MatrixFree<dim, Number> &matrix_free = *this->matrix_free;
+    FEFaceEvaluation<dim, -1, 0, n_components, Number> integrator(matrix_free,
+                                                                  true,
+                                                                  dof_no_v,
+                                                                  quad_no_v_mass);
+    auto velocity_bc = dirichletBC_velocity_factory();
+    velocity_bc->set_time(time);
+    for (unsigned int face = matrix_free.n_inner_face_batches();
+         face < matrix_free.n_inner_face_batches() + matrix_free.n_boundary_face_batches();
+         ++face)
+      if (matrix_free.get_boundary_id(face) == 0 || matrix_free.get_boundary_id(face) == 2)
+        {
+          integrator.reinit(face);
+          const VectorizedArray<Number> cont_pen =
+            integrator.read_cell_data(penalty_factor_continuity);
+          for (const unsigned int q : integrator.quadrature_point_indices())
+            {
+              const auto normal = integrator.normal_vector(q);
+              const auto g = evaluate_function((*velocity_bc), integrator.quadrature_point(q));
+              integrator.submit_value(2. * cont_pen * (g * normal) * normal, q);
+            }
+          integrator.integrate(EvaluationFlags::values);
+          integrator.distribute_local_to_global(dst);
+        }
+  }
+
+  void
   do_rhs_cell_integral_range(const MatrixFree<dim, Number>               &matrix_free,
                              VectorType                                  &dst,
                              const VectorType                            &src,
@@ -3032,6 +3079,9 @@ private:
 
   Number penalty_divergence;
   Number penalty_continuity;
+  double time = 0.;
+
+  std::function<std::unique_ptr<Function<dim>>()> dirichletBC_velocity_factory;
 
   mutable dealii::AlignedVector<dealii::VectorizedArray<Number>>
     penalty_factor_divergence;
